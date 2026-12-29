@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-gemma4-server
+  namespace: text-to-sql-gcp
+  labels:
+    app: vllm-gemma4-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm-gemma4-server
+  template:
+    metadata:
+      labels:
+        app: vllm-gemma4-server
+    spec:
+      serviceAccountName: text-to-sql-agent-sa
+      nodeSelector:
+        cloud.google.com/gke-accelerator: "nvidia-l4"
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Exists"
+          effect: "NoSchedule"
+      containers:
+        - name: vllm-gemma4
+          image: us-central1-docker.pkg.dev/REPLACE_WITH_GCP_PROJECT_ID/text-to-sql/vllm-gemma4:1.0.0
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: BASE_MODEL
+              value: "google/gemma-4-26b-a4b-it"
+            - name: LORA_ADAPTER_NAME
+              value: "sql-gemma4-26b-lora"
+            - name: LORA_ADAPTER_PATH
+              value: "/models/lora-adapter"
+          resources:
+            requests:
+              cpu: "4"
+              memory: "24Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "8"
+              memory: "48Gi"
+              nvidia.com/gpu: "1"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 90
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          volumeMounts:
+            - name: lora-weights
+              mountPath: /models/lora-adapter
+              readOnly: true
+            - name: dshm
+              mountPath: /dev/shm
+      volumes:
+        - name: lora-weights
+          persistentVolumeClaim:
+            claimName: gemma4-sql-lora-pvc
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-gemma4-service
+  namespace: text-to-sql-gcp
+spec:
+  selector:
+    app: vllm-gemma4-server
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vllm-gemma4-hpa
+  namespace: text-to-sql-gcp
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vllm-gemma4-server
+  minReplicas: 1
+  maxReplicas: 6
+  metrics:
+    - type: Pods
+      pods:
+        metric:
+          name: vllm_num_requests_waiting
+        target:
+          type: AverageValue
+          averageValue: "4"
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75

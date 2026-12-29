@@ -1,0 +1,133 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: text-to-sql-google-agent
+  namespace: text-to-sql-gcp
+  labels:
+    app: text-to-sql-google-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: text-to-sql-google-agent
+  template:
+    metadata:
+      labels:
+        app: text-to-sql-google-agent
+    spec:
+      serviceAccountName: text-to-sql-agent-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: orchestrator
+          image: us-central1-docker.pkg.dev/REPLACE_WITH_GCP_PROJECT_ID/text-to-sql/api:1.0.0
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: text-to-sql-gcp-config
+          env:
+            - name: PGVECTOR_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: text-to-sql-gcp-secrets
+                  key: PGVECTOR_DATABASE_URL
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+        # Cloud SQL Auth Proxy sidecar for IAM-authenticated pgvector connectivity
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.14.1
+          args:
+            - "--structured-logs"
+            - "--port=5432"
+            - "REPLACE_WITH_GCP_PROJECT_ID:us-central1:text-to-sql-pgvector"
+          securityContext:
+            runAsNonRoot: true
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: text-to-sql-google-agent-svc
+  namespace: text-to-sql-gcp
+spec:
+  type: ClusterIP
+  selector:
+    app: text-to-sql-google-agent
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: text-to-sql-google-agent-hpa
+  namespace: text-to-sql-gcp
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: text-to-sql-google-agent
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: text-to-sql-google-agent-pdb
+  namespace: text-to-sql-gcp
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: text-to-sql-google-agent
+---
+# Google Cloud Managed Service for Prometheus scraping
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: text-to-sql-google-agent-metrics
+  namespace: text-to-sql-gcp
+spec:
+  selector:
+    matchLabels:
+      app: text-to-sql-google-agent
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

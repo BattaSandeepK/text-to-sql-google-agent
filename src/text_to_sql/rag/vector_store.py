@@ -252,7 +252,18 @@ class QdrantVectorStore(VectorStore):
 
 
 def build_vector_store(settings: Settings) -> VectorStore:
-    """Instantiate LocalVectorStore or QdrantVectorStore according to configuration."""
+    """Instantiate AlloyDB/Cloud SQL pgvector, Qdrant, or LocalVectorStore according to configuration."""
+    if settings.vector_store_backend == "pgvector":
+        from text_to_sql.rag.pgvector_store import AlloyDBPgVectorStore
+
+        if not settings.pgvector_database_url and not settings.database_url:
+            raise ValueError(
+                "PGVECTOR_DATABASE_URL (or DATABASE_URL) must be set when VECTOR_STORE_BACKEND=pgvector."
+            )
+        return AlloyDBPgVectorStore(
+            database_url=settings.pgvector_database_url or settings.database_url or "",
+            table_name=settings.pgvector_table_name,
+        )
     if settings.vector_store_backend == "qdrant":
         return QdrantVectorStore(
             url=settings.qdrant_url,

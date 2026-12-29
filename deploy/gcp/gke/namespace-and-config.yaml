@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: text-to-sql-gcp
+  labels:
+    app.kubernetes.io/part-of: enterprise-text-to-sql-google-agent
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: text-to-sql-agent-sa
+  namespace: text-to-sql-gcp
+  annotations:
+    # Bind via Workload Identity to GCP IAM SA with Vertex AI, BigQuery, Cloud SQL & Firestore roles
+    iam.gke.io/gcp-service-account: text-to-sql-agent@REPLACE_WITH_GCP_PROJECT_ID.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: text-to-sql-gcp-config
+  namespace: text-to-sql-gcp
+data:
+  # Google Agents & Models:
+  #   - "vertex" : Gemini Enterprise Agent Platform (Vertex AI via Workload Identity)
+  #   - "vllm"   : Fine-tuned Google Gemma 4 LoRA served on GKE GPU node pool
+  AGENT_BACKEND: "vertex"
+  VERTEX_PROJECT_ID: "REPLACE_WITH_GCP_PROJECT_ID"
+  VERTEX_LOCATION: "us-central1"
+  VLLM_BASE_URL: "http://vllm-gemma4-service.text-to-sql-gcp.svc.cluster.local:8000/v1"
+  VLLM_MODEL_NAME: "sql-gemma4-26b-lora"
+  EMBEDDING_BACKEND: "gemini"
+  GEMINI_EMBEDDING_MODEL: "gemini-embedding-001"
+  EMBEDDING_DIMENSIONS: "768"
+
+  # Google Databases:
+  #   - Target analytics warehouse: BigQuery
+  #   - Vector index: Cloud SQL / AlloyDB for PostgreSQL (pgvector HNSW)
+  #   - Telemetry & feedback loop: Cloud Firestore Enterprise
+  DB_DIALECT: "bigquery"
+  BIGQUERY_PROJECT_ID: "REPLACE_WITH_GCP_PROJECT_ID"
+  BIGQUERY_DATASET: "enterprise_analytics"
+  BIGQUERY_LOCATION: "US"
+  BIGQUERY_MAX_BYTES_BILLED: "1000000000"
+  VECTOR_STORE_BACKEND: "pgvector"
+  PGVECTOR_TABLE_NAME: "text_to_sql_rag_vectors"
+  TELEMETRY_BACKEND: "firestore"
+  FIRESTORE_PROJECT_ID: "REPLACE_WITH_GCP_PROJECT_ID"
+  FIRESTORE_DATABASE: "(default)"
+  FIRESTORE_COLLECTION: "text_to_sql_telemetry"
+
+  # Guardrails & Budgets
+  SQL_MAX_ROWS: "500"
+  SQL_QUERY_TIMEOUT_SECONDS: "15"
+  RAG_TOP_K_TABLES: "5"
+  RAG_TOP_K_EXAMPLES: "4"
+  RAG_MAX_CONTEXT_TOKENS: "3200"
+  LOG_LEVEL: "INFO"

@@ -45,7 +45,7 @@ class FeedbackRequest(BaseModel):
 
 
 class AppContainer:
-    """Dependency container holding initialized database, RAG, guardrail, agent, and telemetry services."""
+    """Dependency container holding Google Databases (BigQuery, Cloud SQL pgvector, Firestore), RAG, Guardrails, and Antigravity Agents."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -59,11 +59,40 @@ class AppContainer:
                 overwrite=False,
             )
 
-        self.extractor = MetadataExtractor(
-            dialect=settings.db_dialect,
-            db_path=self.db_path,
-            database_url=settings.database_url,
-        )
+        if settings.db_dialect == "bigquery":
+            from text_to_sql.db.bigquery_adapter import (
+                BigQueryConnector,
+                BigQueryMetadataExtractor,
+            )
+
+            if not settings.bigquery_project_id:
+                raise ValueError("BIGQUERY_PROJECT_ID must be set when DB_DIALECT=bigquery.")
+            self.extractor: Any = BigQueryMetadataExtractor(
+                project_id=settings.bigquery_project_id,
+                dataset=settings.bigquery_dataset,
+                location=settings.bigquery_location,
+            )
+            self.connector: Any = BigQueryConnector(
+                project_id=settings.bigquery_project_id,
+                dataset=settings.bigquery_dataset,
+                location=settings.bigquery_location,
+                max_rows=settings.sql_max_rows,
+                maximum_bytes_billed=settings.bigquery_max_bytes_billed,
+            )
+        else:
+            self.extractor = MetadataExtractor(
+                dialect=settings.db_dialect,
+                db_path=self.db_path,
+                database_url=settings.database_url,
+            )
+            self.connector = DatabaseConnector(
+                dialect=settings.db_dialect,
+                db_path=self.db_path,
+                database_url=settings.database_url,
+                max_rows=settings.sql_max_rows,
+                timeout_seconds=settings.sql_query_timeout_seconds,
+            )
+
         self.metadata: DatabaseMetadata = self.extractor.extract()
 
         self.embedder = build_embedding_provider(settings)
@@ -82,16 +111,20 @@ class AppContainer:
             dialect=settings.db_dialect,
             max_rows=settings.sql_max_rows,
         )
-        self.connector = DatabaseConnector(
-            dialect=settings.db_dialect,
-            db_path=self.db_path,
-            database_url=settings.database_url,
-            max_rows=settings.sql_max_rows,
-            timeout_seconds=settings.sql_query_timeout_seconds,
-        )
-        self.telemetry = TelemetryStore(
-            db_path=settings.resolve_path(settings.telemetry_db_path)
-        )
+
+        if settings.telemetry_backend == "firestore":
+            from text_to_sql.telemetry.firestore_store import FirestoreTelemetryStore
+
+            self.telemetry: Any = FirestoreTelemetryStore(
+                project_id=settings.firestore_project_id or settings.vertex_project_id,
+                database=settings.firestore_database,
+                collection_name=settings.firestore_collection,
+            )
+        else:
+            self.telemetry = TelemetryStore(
+                db_path=settings.resolve_path(settings.telemetry_db_path)
+            )
+
         self.agent_service = TextToSQLAgentService(
             settings=settings,
             rag_builder=self.rag_builder,

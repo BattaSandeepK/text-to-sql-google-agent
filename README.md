@@ -1,6 +1,17 @@
-# Production Text-to-SQL AI Agent (Google Antigravity SDK)
+# Production Text-to-SQL AI Agent — Powered by Google Agents, Databases & Models
 
-An end-to-end enterprise **Text-to-SQL AI Agent** built with the **Google Antigravity Python SDK** (`google-antigravity`), combining a **RAG metadata & few-shot retrieval pipeline**, **fine-tuned open-source LLMs (LoRA/QLoRA via vLLM) or Google Gemini / Vertex AI**, an **AST-powered SQL execution guardrail**, **continuous telemetry & fine-tuning feedback export**, and **Kubernetes (AKS + GKE) GPU autoscaling manifests**.
+An end-to-end enterprise **Text-to-SQL AI Agent** built natively on the **Google AI & Google Cloud stack**:
+
+| Layer | Google Product Used | Purpose |
+| :--- | :--- | :--- |
+| **Agent Orchestration** | **Google Antigravity SDK (`google-antigravity`)** | Multi-agent root orchestrator + `schema_retriever` & `sql_auditor` subagents, `ToolContext`, deny-by-default policies, `@hooks.pre_tool_call_decide` SQL gating |
+| **Frontier & Open Models** | **Vertex AI / Gemini**, **Google Gemma 4 (`gemma-4-26b-a4b-it` / `gemma-4-31b-it`)**, **Google LiteRT** | Hosted Gemini reasoning, QLoRA fine-tuned Gemma 4 on vLLM GPU pools, or on-device LiteRT Gemma 4 |
+| **Embeddings** | **Gemini Embeddings (`gemini-embedding-001` / `gemini-embedding-2`)** | High-precision semantic indexing of database schemas, FKs, and historical SQL query logs |
+| **Target Analytics DB** | **Google BigQuery** & **Cloud SQL / AlloyDB for PostgreSQL** | Live `INFORMATION_SCHEMA` extraction, dry-run byte-scan caps (`maximum_bytes_billed`), read-only GoogleSQL / PostgreSQL execution |
+| **Vector Database** | **Cloud SQL / AlloyDB for PostgreSQL (`pgvector` HNSW)** | Managed Google Cloud cosine-similarity vector store for schema slices & few-shot SQL examples |
+| **Telemetry & Feedback DB** | **Cloud Firestore Enterprise** | Query traces, guardrail audits, token usage, user ratings, and ChatML JSONL export for continuous QLoRA retraining |
+| **Security Guardrails** | **`sqlglot` Multi-Dialect AST** + **Google Gemini Decision 2 (`gemini-decision-2`)** | Strictly read-only AST enforcement, schema-hallucination blocking, automatic `LIMIT` caps, and optional calibrated PII/injection scoring |
+| **Production Deployment** | **GKE (NVIDIA L4/A100 GPU + HPA)** & **Google Cloud Run** (+ AKS multi-cloud option) | Containerized REST API, Workload Identity, Cloud SQL Auth Proxy, Managed Prometheus, and Terraform IaC |
 
 ---
 
@@ -11,80 +22,33 @@ Natural Language Prompt
           │
           ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  FastAPI REST Service & Web Console  (deploy/aks/api-deployment-and-hpa)│
+│  FastAPI REST Service & Web Console  (GKE / Cloud Run / AKS)            │
 │  POST /v1/query  •  POST /v1/validate  •  POST /v1/feedback  • /metrics │
 └───────────────────────────────────┬─────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│         Google Antigravity Multi-Agent Orchestrator (google-antigravity)│
+│       Google Antigravity Multi-Agent Orchestrator (google-antigravity)  │
 │  • Root Agent: TextToSQLOrchestrator (Structured Output + BudgetConfig) │
 │  • Subagents:  schema_retriever  &  sql_auditor                         │
 │  • Safety:     Deny-by-default policies + @hooks.pre_tool_call_decide   │
-│  • Backends:   Gemini API │ Vertex AI (Enterprise) │ vLLM LoRA (AKS GPU)│
+│  • Models:     Vertex AI Gemini │ Gemma 4 QLoRA (vLLM GPU) │ LiteRT     │
 └───────────┬──────────────────────────────────────────┬──────────────────┘
-            │ 1. RAG Retrieval                         │ 2. AST Validation
+            │ 1. RAG Retrieval                         │ 2. Dual Guardrail
             ▼                                          ▼
 ┌──────────────────────────────┐        ┌─────────────────────────────────┐
-│ RAG Pipeline + Vector Store  │        │  SQL Execution Guardrail Layer  │
-│ • Live DB Metadata Extractor │        │  • sqlglot Multi-Dialect AST    │
-│ • 1-Hop FK Join Expansion    │        │  • Strictly Read-Only (SELECT)  │
+│ Gemini Embeddings + pgvector │        │  Layer 1: sqlglot AST Guardrail │
+│ • BigQuery / Cloud SQL Schema│        │  Layer 2: Gemini Decision 2     │
+│ • 1-Hop FK Join Expansion    │        │  • Read-Only SELECT / CTE Only  │
 │ • Historical SQL Few-Shots   │        │  • Anti-Hallucination Grounding │
-│ • Gemini Embeddings / Qdrant │        │  • Automatic LIMIT Injection    │
 └──────────────────────────────┘        └──────────────┬──────────────────┘
                                                        │ 3. Read-Only Exec
                                                        ▼
                                         ┌─────────────────────────────────┐
-                                        │  Enterprise DB (SQLite/Postgres)│
-                                        │  + Telemetry & QLoRA Export Loop│
+                                        │  BigQuery / Cloud SQL Postgres  │
+                                        │  + Cloud Firestore Telemetry &  │
+                                        │    Continuous Gemma 4 QLoRA Loop│
                                         └─────────────────────────────────┘
-```
-
----
-
-## Project Structure
-
-```text
-text-to-sql-agent/
-├── src/text_to_sql/
-│   ├── config.py                    # Typed pydantic-settings config (Gemini / Vertex / vLLM / DB)
-│   ├── cli.py                       # CLI: seed, index, ask, export-finetune, serve
-│   ├── db/
-│   │   ├── connector.py             # Read-only enforced SQLite & PostgreSQL executor
-│   │   ├── metadata_extractor.py    # Catalog introspection, DDL slicing & FK join graph
-│   │   └── seed_enterprise_db.py    # 9-table enterprise analytics warehouse + few-shot logs
-│   ├── rag/
-│   │   ├── embeddings.py            # Google GenAI (gemini-embedding-001/2) + Local Hybrid fallback
-│   │   ├── vector_store.py          # Production Qdrant + Local NumPy cosine vector store
-│   │   └── context_builder.py       # Token-budgeted RAG context builder with FK expansion
-│   ├── guardrails/
-│   │   └── sql_validator.py         # sqlglot AST read-only, anti-injection & schema grounding
-│   ├── agents/
-│   │   ├── schemas.py               # Pydantic structured-output schemas
-│   │   ├── tools.py                 # Stateful Antigravity SDK custom tools (ToolContext)
-│   │   ├── hooks.py                 # Pre-tool guardrail hook + deny-by-default policies
-│   │   └── orchestrator.py          # Multi-agent factory (Gemini, Vertex AI, vLLM, Offline)
-│   ├── telemetry/
-│   │   └── store.py                 # SQLite telemetry ledger, Prometheus /metrics, ChatML export
-│   └── api/
-│       └── app.py                   # Production FastAPI REST API + Web Console
-├── training/
-│   ├── lora_config.yaml             # QLoRA 4-bit NF4 hyperparameters (Llama 3 / Mistral / Gemma)
-│   └── finetune_qlora.py            # PEFT + TRL SFTTrainer pipeline for vLLM LoRA serving
-├── deploy/
-│   ├── aks/
-│   │   ├── namespace-and-config.yaml
-│   │   ├── qdrant-statefulset.yaml
-│   │   ├── vllm-deployment.yaml     # AKS GPU node pool (nvidia.com/gpu) + vLLM HPA
-│   │   ├── api-deployment-and-hpa.yaml # API Deployment, HPA (2-20), PDB, Ingress, ServiceMonitor
-│   │   └── terraform/main.tf        # AKS Cluster + A100 GPU Pool + ACR IaC
-│   └── gke/
-│       └── vllm-gke-overlay.yaml    # Google Cloud GKE GPU + Vertex AI overlay
-├── web/index.html                   # Interactive Enterprise Query & Telemetry Console
-├── Dockerfile.api                   # Non-root production API container
-├── Dockerfile.vllm                  # vLLM GPU inference server with --enable-lora
-├── docker-compose.yml               # Local multi-container stack (API + Qdrant + optional GPU)
-└── tests/                           # Unit & end-to-end pytest suite
 ```
 
 ---
@@ -96,72 +60,58 @@ text-to-sql-agent/
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[gcp,dev]"
 ```
 
-### 2. Configure Your Google Agent Backend
+### 2. Configure Your Google Stack
 
-Copy `.env.example` to `.env` and select your backend:
+Copy `.env.example` to `.env`:
 
-- **Google Gemini API (Default — Recommended):**
-  Get a `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/app/api-keys) and set:
-  ```env
-  AGENT_BACKEND=gemini
-  GEMINI_API_KEY=your-api-key
-  EMBEDDING_BACKEND=gemini
-  ```
-- **Google Cloud Vertex AI / Gemini Enterprise Agent Platform:**
+- **Google Cloud Vertex AI + BigQuery + Cloud SQL `pgvector` + Cloud Firestore (Production Google Stack):**
   ```env
   AGENT_BACKEND=vertex
   VERTEX_PROJECT_ID=your-gcp-project
   VERTEX_LOCATION=us-central1
-  # Or Express Mode: VERTEX_EXPRESS_API_KEY=your-express-key
+  EMBEDDING_BACKEND=gemini
+  GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+  DB_DIALECT=bigquery
+  BIGQUERY_PROJECT_ID=your-gcp-project
+  BIGQUERY_DATASET=enterprise_analytics
+  VECTOR_STORE_BACKEND=pgvector
+  PGVECTOR_DATABASE_URL=postgresql://rag_user:pass@127.0.0.1:5432/rag_vectors
+  TELEMETRY_BACKEND=firestore
+  FIRESTORE_PROJECT_ID=your-gcp-project
   ```
-- **Fine-Tuned Open-Source LLM on AKS/GKE vLLM GPU Pool:**
-  ```env
-  AGENT_BACKEND=vllm
-  VLLM_BASE_URL=http://vllm-sql-service:8000/v1
-  VLLM_MODEL_NAME=sql-llama3-8b-lora
-  ```
-- **Zero-Credential Local Demo Mode:**
-  ```env
-  AGENT_BACKEND=offline
-  ```
+- **Google Gemini Developer API:** Get an API key from [Google AI Studio](https://aistudio.google.com/app/api-keys) and set `AGENT_BACKEND=gemini` + `GEMINI_API_KEY=...`.
+- **Fine-Tuned Google Gemma 4 on GKE/AKS GPU vLLM:** Set `AGENT_BACKEND=vllm`, `VLLM_BASE_URL=http://vllm-gemma4-service:8000/v1`, `VLLM_MODEL_NAME=sql-gemma4-26b-lora`.
+- **Google LiteRT On-Device Gemma 4:** Set `AGENT_BACKEND=litert` + `LITERT_MODEL_PATH=~/.litert-lm/models/gemma4-26b/model.litertlm`.
+- **Zero-Credential Local Demo Mode:** Set `AGENT_BACKEND=offline` (uses bundled 9-table enterprise SQLite warehouse).
 
-### 3. Run the API & Interactive Web Console
-
-```bash
-PYTHONPATH=src python -m text_to_sql.cli serve --port 8080
-```
-
-Open `http://localhost:8080` for the interactive Enterprise Query & Guardrail Console, or call the REST API directly:
-
-```bash
-curl -X POST http://localhost:8080/v1/query \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What is the total completed revenue by region?"}'
-```
-
-### 4. Run Automated Tests
+### 3. Run Locally & Test
 
 ```bash
 pytest -v
+PYTHONPATH=src python -m text_to_sql.cli ask "What is the total completed revenue by region?"
+PYTHONPATH=src python -m text_to_sql.cli serve --port 8080
 ```
 
-### 5. Continuous Fine-Tuning (QLoRA) & AKS Production Deployment
+### 4. Fine-Tune Google Gemma 4 (QLoRA) & Deploy on Google Cloud
 
 ```bash
-# Export human-approved & corrected SQL queries for LoRA retraining
+# Export Cloud Firestore / SQLite approved & corrected queries for Gemma 4 QLoRA retraining
 curl http://localhost:8080/v1/telemetry/export-finetune > data/finetune_feedback.jsonl
-
-# Validate dataset & launch QLoRA fine-tuning on GPU node
 python training/finetune_qlora.py --config training/lora_config.yaml --dry-run
-python training/finetune_qlora.py --config training/lora_config.yaml
 
-# Provision AKS GPU cluster via Terraform & apply Kubernetes manifests
-terraform -chdir=deploy/aks/terraform apply
-kubectl apply -f deploy/aks/namespace-and-config.yaml
-kubectl apply -f deploy/aks/qdrant-statefulset.yaml
-kubectl apply -f deploy/aks/vllm-deployment.yaml
-kubectl apply -f deploy/aks/api-deployment-and-hpa.yaml
+# Provision full Google Cloud infrastructure (GKE GPU, Cloud SQL pgvector, BigQuery, Firestore, IAM)
+terraform -chdir=deploy/gcp/terraform apply
+
+# Deploy Google Antigravity Orchestrator + Gemma 4 vLLM GPU server to GKE
+kubectl apply -f deploy/gcp/gke/namespace-and-config.yaml
+kubectl apply -f deploy/gcp/gke/vllm-gemma4-deployment.yaml
+kubectl apply -f deploy/gcp/gke/api-deployment-and-hpa.yaml
+
+# Or deploy serverlessly on Google Cloud Run
+gcloud run services replace deploy/gcp/cloud-run/service.yaml --region=us-central1
 ```
+
+Multi-cloud AKS GPU manifests remain available in [`deploy/aks/`](deploy/aks/) for hybrid Azure/Google clients.

@@ -1,12 +1,12 @@
-# QLoRA Fine-Tuning Configuration for Domain-Specific Enterprise Text-to-SQL
-# Compatible with vLLM (--enable-lora --lora-modules sql-adapter=/models/lora-adapter)
+# QLoRA Fine-Tuning Configuration for Google Gemma 4 Enterprise Text-to-SQL
+# Compatible with vLLM on GKE / AKS GPU node pools (--enable-lora --lora-modules)
 
 model:
-  # Supported open-source enterprise SQL base models:
-  #   - meta-llama/Meta-Llama-3-8B-Instruct
-  #   - mistralai/Mistral-7B-Instruct-v0.3
-  #   - google/gemma-3-12b-it
-  base_model_id: "meta-llama/Meta-Llama-3-8B-Instruct"
+  # Google Open Models (Recommended):
+  #   - google/gemma-4-26b-a4b-it  (Gemma 4 MoE: 26B total / 4B active params — ideal low-latency vLLM)
+  #   - google/gemma-4-31b-it      (Gemma 4 Dense: 31B params — highest complex SQL accuracy)
+  # Also compatible with open-source Llama 3 / Mistral checkpoints.
+  base_model_id: "google/gemma-4-26b-a4b-it"
   load_in_4bit: true
   bnb_4bit_quant_type: "nf4"
   bnb_4bit_use_double_quant: true
@@ -28,7 +28,7 @@ lora:
     - "down_proj"
 
 training:
-  output_dir: "artifacts/sql-llama3-8b-lora"
+  output_dir: "artifacts/sql-gemma4-26b-lora"
   num_train_epochs: 3
   per_device_train_batch_size: 4
   gradient_accumulation_steps: 4
@@ -44,4 +44,4 @@ training:
 data:
   historical_queries_path: "data/historical_queries.json"
   telemetry_jsonl_path: "data/finetune_feedback.jsonl"
-  target_dialect: "postgres"
+  target_dialect: "bigquery"

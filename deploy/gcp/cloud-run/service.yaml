@@ -1,0 +1,49 @@
+# Serverless Google Cloud Run service manifest for the Text-to-SQL Google Antigravity Agent
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: text-to-sql-google-agent
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "20"
+        run.googleapis.com/cloudsql-instances: REPLACE_WITH_GCP_PROJECT_ID:us-central1:text-to-sql-pgvector
+    spec:
+      serviceAccountName: text-to-sql-agent@REPLACE_WITH_GCP_PROJECT_ID.iam.gserviceaccount.com
+      containerConcurrency: 40
+      timeoutSeconds: 60
+      containers:
+        - image: us-central1-docker.pkg.dev/REPLACE_WITH_GCP_PROJECT_ID/text-to-sql/api:1.0.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: AGENT_BACKEND
+              value: "vertex"
+            - name: VERTEX_PROJECT_ID
+              value: "REPLACE_WITH_GCP_PROJECT_ID"
+            - name: VERTEX_LOCATION
+              value: "us-central1"
+            - name: EMBEDDING_BACKEND
+              value: "gemini"
+            - name: GEMINI_EMBEDDING_MODEL
+              value: "gemini-embedding-001"
+            - name: DB_DIALECT
+              value: "bigquery"
+            - name: BIGQUERY_PROJECT_ID
+              value: "REPLACE_WITH_GCP_PROJECT_ID"
+            - name: BIGQUERY_DATASET
+              value: "enterprise_analytics"
+            - name: VECTOR_STORE_BACKEND
+              value: "pgvector"
+            - name: TELEMETRY_BACKEND
+              value: "firestore"
+            - name: FIRESTORE_PROJECT_ID
+              value: "REPLACE_WITH_GCP_PROJECT_ID"
+          resources:
+            limits:
+              cpu: "2"
+              memory: "4Gi"

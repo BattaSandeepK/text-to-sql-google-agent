@@ -10,6 +10,7 @@ from typing import Any
 
 from google.antigravity import (
     Agent,
+    LiteRTAgentConfig,
     LocalAgentConfig,
     LocalOpenAIAgentConfig,
     types,
@@ -70,8 +71,8 @@ def build_antigravity_agent_config(
     toolbox: TextToSQLToolbox,
     guardrail: SQLGuardrail,
     backend_override: str | None = None,
-) -> LocalAgentConfig | LocalOpenAIAgentConfig:
-    """Construct a production Google Antigravity SDK AgentConfig for Gemini, Vertex AI, or vLLM."""
+) -> LocalAgentConfig | LocalOpenAIAgentConfig | LiteRTAgentConfig:
+    """Construct a production Google Antigravity SDK AgentConfig for Vertex AI, Gemini, LiteRT, or vLLM."""
     tools = toolbox.build_tools()
     retrieve_tool, validate_tool, _, _ = tools
     policies = build_production_policies()
@@ -109,7 +110,22 @@ def build_antigravity_agent_config(
 
     backend = backend_override or settings.agent_backend
 
-    # 1. Fine-tuned open-source LLM (Llama 3 / Mistral / Gemma) served on vLLM / Triton (AKS/GKE GPU pool)
+    # 1. Google LiteRT on-device runtime (e.g., Gemma 4 26B .litertlm)
+    if backend == "litert":
+        import os
+
+        return LiteRTAgentConfig(
+            model_path=os.path.expanduser(settings.litert_model_path),
+            system_instructions=ROOT_SYSTEM_INSTRUCTIONS,
+            tools=tools,
+            policies=policies,
+            hooks=audit_hooks,
+            response_schema=TextToSQLAgentOutput,
+            budget_config=budget,
+            compaction_config=compaction,
+        )
+
+    # 2. Fine-tuned open-source LLM (Google Gemma 4 / Llama 3 / Mistral) served on vLLM (GKE/AKS GPU pool)
     if backend == "vllm":
         return LocalOpenAIAgentConfig(
             model=settings.vllm_model_name,
@@ -280,7 +296,7 @@ class TextToSQLAgentService:
         confidence = 0.9
         candidate_sql = ""
 
-        if effective_backend in ("gemini", "vertex", "vllm"):
+        if effective_backend in ("gemini", "vertex", "vllm", "litert"):
             config = build_antigravity_agent_config(
                 settings=self.settings,
                 toolbox=toolbox,
