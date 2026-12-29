@@ -1,0 +1,106 @@
+[
+  {
+    "id": "hist_001",
+    "question": "What is the total completed revenue by region?",
+    "sql": "SELECT r.region_name, ROUND(SUM(o.total_amount_usd), 2) AS total_revenue_usd, COUNT(o.order_id) AS completed_orders FROM orders o JOIN customers c ON o.customer_id = c.customer_id JOIN regions r ON c.region_id = r.region_id WHERE o.status = 'completed' GROUP BY r.region_name ORDER BY total_revenue_usd DESC;",
+    "tables": [
+      "orders",
+      "customers",
+      "regions"
+    ],
+    "business_rule": "Revenue only counts orders with status = 'completed'."
+  },
+  {
+    "id": "hist_002",
+    "question": "List the top 5 customers by total completed spend.",
+    "sql": "SELECT c.company_name, c.industry, c.tier, ROUND(SUM(o.total_amount_usd), 2) AS total_spend_usd FROM customers c JOIN orders o ON c.customer_id = o.customer_id WHERE o.status = 'completed' GROUP BY c.customer_id, c.company_name, c.industry, c.tier ORDER BY total_spend_usd DESC LIMIT 5;",
+    "tables": [
+      "customers",
+      "orders"
+    ],
+    "business_rule": "Customer spend aggregates completed orders."
+  },
+  {
+    "id": "hist_003",
+    "question": "Which products generate the highest line-item revenue?",
+    "sql": "SELECT p.sku, p.product_name, p.category, SUM(oi.quantity) AS units_sold, ROUND(SUM(oi.line_total_usd), 2) AS gross_revenue_usd FROM order_items oi JOIN products p ON oi.product_id = p.product_id JOIN orders o ON oi.order_id = o.order_id WHERE o.status = 'completed' GROUP BY p.product_id, p.sku, p.product_name, p.category ORDER BY gross_revenue_usd DESC LIMIT 10;",
+    "tables": [
+      "order_items",
+      "products",
+      "orders"
+    ],
+    "business_rule": "Product revenue excludes cancelled or pending orders."
+  },
+  {
+    "id": "hist_004",
+    "question": "What is the average support ticket resolution time by severity?",
+    "sql": "SELECT severity, COUNT(*) AS ticket_count, ROUND(AVG(resolution_hours), 2) AS avg_resolution_hours FROM support_tickets WHERE resolution_hours IS NOT NULL GROUP BY severity ORDER BY avg_resolution_hours DESC;",
+    "tables": [
+      "support_tickets"
+    ],
+    "business_rule": "Exclude unresolved tickets where resolution_hours IS NULL."
+  },
+  {
+    "id": "hist_005",
+    "question": "Compare actual completed revenue against Q1-2026 revenue targets per region.",
+    "sql": "WITH regional_actuals AS (  SELECT c.region_id, SUM(o.total_amount_usd) AS actual_revenue_usd   FROM orders o   JOIN customers c ON o.customer_id = c.customer_id   WHERE o.status = 'completed' AND o.order_date BETWEEN '2026-01-01' AND '2026-03-31'   GROUP BY c.region_id) SELECT r.region_name, rt.fiscal_quarter, rt.target_revenue_usd, ROUND(COALESCE(ra.actual_revenue_usd, 0), 2) AS actual_revenue_usd, ROUND(COALESCE(ra.actual_revenue_usd, 0) * 100.0 / rt.target_revenue_usd, 1) AS attainment_pct FROM revenue_targets rt JOIN regions r ON rt.region_id = r.region_id LEFT JOIN regional_actuals ra ON rt.region_id = ra.region_id WHERE rt.fiscal_quarter = 'Q1-2026' ORDER BY attainment_pct DESC;",
+    "tables": [
+      "revenue_targets",
+      "regions",
+      "orders",
+      "customers"
+    ],
+    "business_rule": "Attainment % = actual completed revenue / target_revenue_usd * 100."
+  },
+  {
+    "id": "hist_006",
+    "question": "Show monthly completed revenue trend across 2026.",
+    "sql": "SELECT substr(order_date, 1, 7) AS order_month, COUNT(order_id) AS order_count, ROUND(SUM(total_amount_usd), 2) AS monthly_revenue_usd FROM orders WHERE status = 'completed' AND order_date >= '2026-01-01' GROUP BY substr(order_date, 1, 7) ORDER BY order_month ASC;",
+    "tables": [
+      "orders"
+    ],
+    "business_rule": "Use YYYY-MM grouping via substr(order_date, 1, 7) in SQLite."
+  },
+  {
+    "id": "hist_007",
+    "question": "Which sales representatives closed the most revenue?",
+    "sql": "SELECT e.full_name, r.region_name, COUNT(o.order_id) AS deals_closed, ROUND(SUM(o.total_amount_usd), 2) AS closed_revenue_usd FROM orders o JOIN employees e ON o.sales_rep_id = e.employee_id JOIN regions r ON e.region_id = r.region_id WHERE o.status = 'completed' GROUP BY e.employee_id, e.full_name, r.region_name ORDER BY closed_revenue_usd DESC;",
+    "tables": [
+      "orders",
+      "employees",
+      "regions"
+    ],
+    "business_rule": "Sales attribution joins orders.sales_rep_id = employees.employee_id."
+  },
+  {
+    "id": "hist_008",
+    "question": "Show open critical or high severity support tickets with customer details.",
+    "sql": "SELECT st.ticket_id, c.company_name, c.tier, st.severity, st.status, st.created_date, e.full_name AS assigned_engineer FROM support_tickets st JOIN customers c ON st.customer_id = c.customer_id JOIN employees e ON st.assigned_employee_id = e.employee_id WHERE st.status != 'closed' AND st.severity IN ('critical', 'high') ORDER BY st.created_date ASC;",
+    "tables": [
+      "support_tickets",
+      "customers",
+      "employees"
+    ],
+    "business_rule": "Open tickets are those with status != 'closed'."
+  },
+  {
+    "id": "hist_009",
+    "question": "What is the employee headcount and budget per department?",
+    "sql": "SELECT d.department_name, d.annual_budget_usd, COUNT(e.employee_id) AS headcount FROM departments d LEFT JOIN employees e ON d.department_id = e.department_id GROUP BY d.department_id, d.department_name, d.annual_budget_usd ORDER BY d.annual_budget_usd DESC;",
+    "tables": [
+      "departments",
+      "employees"
+    ],
+    "business_rule": "Use LEFT JOIN so departments with zero staff still appear."
+  },
+  {
+    "id": "hist_010",
+    "question": "Break down completed revenue by customer industry and tier.",
+    "sql": "SELECT c.industry, c.tier, COUNT(DISTINCT c.customer_id) AS customer_count, ROUND(SUM(o.total_amount_usd), 2) AS total_revenue_usd FROM customers c JOIN orders o ON c.customer_id = o.customer_id WHERE o.status = 'completed' GROUP BY c.industry, c.tier ORDER BY total_revenue_usd DESC;",
+    "tables": [
+      "customers",
+      "orders"
+    ],
+    "business_rule": "Segment completed orders by customers.industry and customers.tier."
+  }
+]

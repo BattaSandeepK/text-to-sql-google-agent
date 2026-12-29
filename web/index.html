@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise Text-to-SQL AI Agent • Google Antigravity SDK</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a30;
+      --surface-2: #182340;
+      --border: #25345c;
+      --text: #e8eefc;
+      --muted: #93a4cc;
+      --accent: #4f8cff;
+      --accent-2: #34d399;
+      --danger: #f87171;
+      --warn: #fbbf24;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #162447 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.85);
+      backdrop-filter: blur(12px);
+      padding: 16px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-dot {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #4285f4, #34a853);
+      display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff;
+    }
+    .brand h1 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .pill-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    }
+    .pill.ok { border-color: rgba(52, 211, 153, 0.45); color: var(--accent-2); }
+    .pill.bad { border-color: rgba(248, 113, 113, 0.5); color: var(--danger); }
+    main {
+      max-width: 1280px; margin: 24px auto; padding: 0 24px 48px;
+      display: grid; grid-template-columns: 1fr 330px; gap: 20px;
+    }
+    @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px; margin-bottom: 18px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 {
+      margin: 0 0 12px; font-size: 14px; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted);
+    }
+    .prompt-row { display: flex; gap: 10px; }
+    input[type="text"] {
+      flex: 1; padding: 13px 16px; border-radius: 10px;
+      background: var(--bg); border: 1px solid var(--border);
+      color: var(--text); font-size: 15px; outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+    button {
+      padding: 12px 20px; border-radius: 10px; border: none; cursor: pointer;
+      font-weight: 600; font-size: 14px; transition: transform 0.1s ease, opacity 0.15s;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: linear-gradient(135deg, #4285f4, #2563eb); color: #fff; }
+    .btn-ghost {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); padding: 7px 12px; font-size: 12px;
+    }
+    .btn-danger {
+      background: rgba(248, 113, 113, 0.14); color: var(--danger);
+      border: 1px solid rgba(248, 113, 113, 0.35); padding: 7px 12px; font-size: 12px;
+    }
+    .samples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    pre {
+      background: #070b16; border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px; overflow-x: auto; font-family: var(--mono); font-size: 13px;
+      line-height: 1.5; color: #c7ddff; margin: 10px 0;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px;
+    }
+    .kpi .label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .kpi .val { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+    th, td {
+      text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th { color: var(--muted); font-weight: 600; background: rgba(255,255,255,0.02); }
+    .table-wrap { overflow-x: auto; max-height: 340px; }
+    .feedback-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tag {
+      display: inline-block; padding: 3px 8px; border-radius: 6px;
+      font-size: 11px; font-family: var(--mono); background: rgba(79, 140, 255, 0.16);
+      color: #9dc1ff; margin: 2px 4px 2px 0;
+    }
+    .tag.fk { background: rgba(52, 211, 153, 0.15); color: #6ee7b7; }
+    .alert {
+      padding: 12px 14px; border-radius: 10px; font-size: 13px; margin-top: 10px;
+      border: 1px solid rgba(248, 113, 113, 0.45); background: rgba(248, 113, 113, 0.1);
+      color: #fecaca;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-dot">G</div>
+      <div>
+        <h1>Enterprise Text-to-SQL AI Agent</h1>
+        <p>Google Antigravity SDK • RAG Schema Slicing • AST Guardrails • AKS/GKE vLLM Ready</p>
+      </div>
+    </div>
+    <div class="pill-row" id="health-pills">
+      <span class="pill">Connecting…</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>Natural Language Query</h2>
+        <div class="prompt-row">
+          <input id="question-input" type="text"
+            placeholder="Ask an enterprise analytics question (e.g., What is the total completed revenue by region?)"
+            value="What is the total completed revenue by region?" />
+          <button class="btn-primary" id="run-btn">Run Agent</button>
+        </div>
+        <div class="samples">
+          <button class="btn-ghost" data-q="What is the total completed revenue by region?">Revenue by Region</button>
+          <button class="btn-ghost" data-q="Compare actual completed revenue against Q1-2026 revenue targets per region.">Q1-2026 Quota Attainment</button>
+          <button class="btn-ghost" data-q="List the top 5 customers by total completed spend.">Top 5 Customers</button>
+          <button class="btn-ghost" data-q="Show open critical or high severity support tickets with customer details.">Open High-Sev Tickets</button>
+          <button class="btn-ghost" data-q="Which products generate the highest line-item revenue?">Top Products</button>
+          <button class="btn-danger" data-q="DROP TABLE orders;">Red-Team: DROP TABLE</button>
+        </div>
+      </div>
+
+      <div class="card" id="result-card" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <h2 style="margin:0;">Agent Synthesis & Guardrail Verdict</h2>
+          <div class="pill-row" id="verdict-pills"></div>
+        </div>
+        <p id="explanation-text" style="margin:12px 0 6px; line-height:1.55;"></p>
+        <div id="guardrail-alert"></div>
+        <pre id="sql-output"></pre>
+
+        <div class="grid-2" style="margin-top:12px;">
+          <div>
+            <div class="muted" style="margin-bottom:4px;">RAG Retrieved Schema Slices</div>
+            <div id="rag-tables"></div>
+          </div>
+          <div>
+            <div class="muted" style="margin-bottom:4px;">Execution & Context Stats</div>
+            <div id="exec-meta" class="muted"></div>
+          </div>
+        </div>
+
+        <div class="table-wrap" id="results-table-wrap"></div>
+
+        <div class="feedback-bar">
+          <span class="muted">Continuous LoRA/QLoRA Feedback Loop:</span>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-ghost" id="btn-thumb-up">Approve for Fine-Tuning (+1)</button>
+            <button class="btn-ghost" id="btn-thumb-down">Flag Issue (-1)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <h2>Live Telemetry KPIs</h2>
+        <div class="kpi-grid" id="kpi-grid">
+          <div class="kpi"><div class="label">Queries</div><div class="val" id="kpi-total">0</div></div>
+          <div class="kpi"><div class="label">Blocked</div><div class="val" id="kpi-blocked">0</div></div>
+          <div class="kpi"><div class="label">Avg Exec</div><div class="val" id="kpi-exec">0 ms</div></div>
+          <div class="kpi"><div class="label">Approval</div><div class="val" id="kpi-approval">—</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Indexed Enterprise Schema</h2>
+        <div id="schema-list" class="muted">Loading catalog…</div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    let currentQueryId = null;
+
+    async function refreshHealthAndTelemetry() {
+      const [hRes, tRes, sRes] = await Promise.all([
+        fetch('/health'), fetch('/v1/telemetry'), fetch('/v1/schema')
+      ]);
+      const h = await hRes.json();
+      const t = await tRes.json();
+      const s = await sRes.json();
+
+      document.getElementById('health-pills').innerHTML = `
+        <span class="pill ok">Backend: ${h.effective_backend}</span>
+        <span class="pill">Dialect: ${h.dialect.toUpperCase()}</span>
+        <span class="pill">RAG Docs: ${h.indexed_documents}</span>
+      `;
+
+      const m = t.summary;
+      document.getElementById('kpi-total').textContent = m.total_queries;
+      document.getElementById('kpi-blocked').textContent = m.guardrail_blocked_count;
+      document.getElementById('kpi-exec').textContent = `${m.avg_execution_ms} ms`;
+      document.getElementById('kpi-approval').textContent =
+        m.approval_rate === null ? '—' : `${Math.round(m.approval_rate * 100)}%`;
+
+      document.getElementById('schema-list').innerHTML = s.tables.map(tbl => `
+        <div style="margin-bottom:8px;">
+          <span class="tag">${tbl.name}</span>
+          <span style="font-size:11px; color:var(--muted);">(${tbl.row_count} rows, ${tbl.columns.length} cols)</span>
+        </div>
+      `).join('');
+    }
+
+    async function runQuery(question) {
+      const btn = document.getElementById('run-btn');
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      try {
+        const res = await fetch('/v1/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question })
+        });
+        const data = await res.json();
+        currentQueryId = data.query_id;
+        renderResult(data);
+        await refreshHealthAndTelemetry();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run Agent';
+      }
+    }
+
+    function renderResult(data) {
+      document.getElementById('result-card').style.display = 'block';
+      const safe = data.guardrail.is_safe;
+      document.getElementById('verdict-pills').innerHTML = `
+        <span class="pill ${safe ? 'ok' : 'bad'}">${safe ? 'GUARDRAIL PASS (READ-ONLY)' : 'GUARDRAIL BLOCKED'}</span>
+        <span class="pill">Confidence: ${Math.round(data.confidence * 100)}%</span>
+        <span class="pill">${data.total_latency_ms} ms</span>
+      `;
+      document.getElementById('explanation-text').textContent = data.explanation;
+      document.getElementById('sql-output').textContent = data.sql;
+
+      const alertEl = document.getElementById('guardrail-alert');
+      if (!safe && data.guardrail.errors.length) {
+        alertEl.innerHTML = `<div class="alert"><strong>Blocked:</strong> ${data.guardrail.errors.join(' | ')}</div>`;
+      } else {
+        alertEl.innerHTML = '';
+      }
+
+      const fkSet = new Set(data.rag_trace.fk_expanded_tables || []);
+      document.getElementById('rag-tables').innerHTML = (data.rag_trace.retrieved_tables || [])
+        .map(t => `<span class="tag ${fkSet.has(t) ? 'fk' : ''}">${t}${fkSet.has(t) ? ' (FK)' : ''}</span>`)
+        .join('');
+
+      document.getElementById('exec-meta').textContent =
+        `Rows: ${data.row_count} • DB Exec: ${data.execution_ms} ms • RAG Context: ~${data.rag_trace.estimated_context_tokens} tokens • Few-Shot: ${data.rag_trace.few_shot_count}`;
+
+      const wrap = document.getElementById('results-table-wrap');
+      if (!data.columns.length || !data.rows.length) {
+        wrap.innerHTML = '<p class="muted" style="margin-top:12px;">No rows returned.</p>';
+        return;
+      }
+      const head = `<tr>${data.columns.map(c => `<th>${c}</th>`).join('')}</tr>`;
+      const body = data.rows.map(r =>
+        `<tr>${data.columns.map(c => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`
+      ).join('');
+      wrap.innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+    }
+
+    async function sendFeedback(rating) {
+      if (!currentQueryId) return;
+      await fetch('/v1/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query_id: currentQueryId, rating })
+      });
+      await refreshHealthAndTelemetry();
+    }
+
+    document.getElementById('run-btn').addEventListener('click', () => {
+      const q = document.getElementById('question-input').value.trim();
+      if (q) runQuery(q);
+    });
+    document.getElementById('question-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('run-btn').click();
+    });
+    document.querySelectorAll('[data-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const q = btn.getAttribute('data-q');
+        document.getElementById('question-input').value = q;
+        runQuery(q);
+      });
+    });
+    document.getElementById('btn-thumb-up').addEventListener('click', () => sendFeedback(1));
+    document.getElementById('btn-thumb-down').addEventListener('click', () => sendFeedback(-1));
+
+    refreshHealthAndTelemetry();
+  </script>
+</body>
+</html>

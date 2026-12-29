@@ -1,0 +1,149 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: text-to-sql-api
+  namespace: text-to-sql
+  labels:
+    app: text-to-sql-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: text-to-sql-api
+  template:
+    metadata:
+      labels:
+        app: text-to-sql-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: orchestrator
+          image: <YOUR_ACR>.azurecr.io/text-to-sql-api:1.0.0
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: text-to-sql-config
+            - secretRef:
+                name: text-to-sql-secrets
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: text-to-sql-api-service
+  namespace: text-to-sql
+  labels:
+    app: text-to-sql-api
+spec:
+  type: ClusterIP
+  selector:
+    app: text-to-sql-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: text-to-sql-api-hpa
+  namespace: text-to-sql
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: text-to-sql-api
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: text-to-sql-api-pdb
+  namespace: text-to-sql
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: text-to-sql-api
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: text-to-sql-ingress
+  namespace: text-to-sql
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+spec:
+  rules:
+    - host: sql-agent.enterprise.internal
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: text-to-sql-api-service
+                port:
+                  number: 80
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: text-to-sql-servicemonitor
+  namespace: text-to-sql
+spec:
+  selector:
+    matchLabels:
+      app: text-to-sql-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

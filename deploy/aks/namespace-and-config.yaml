@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: text-to-sql
+  labels:
+    app.kubernetes.io/part-of: enterprise-text-to-sql-google-agent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: text-to-sql-config
+  namespace: text-to-sql
+data:
+  # Switch between "vllm" (AKS GPU fine-tuned Llama 3/Mistral), "vertex" (Google Vertex AI), or "gemini"
+  AGENT_BACKEND: "vllm"
+  VLLM_BASE_URL: "http://vllm-sql-service.text-to-sql.svc.cluster.local:8000/v1"
+  VLLM_MODEL_NAME: "sql-llama3-8b-lora"
+  EMBEDDING_BACKEND: "gemini"
+  GEMINI_EMBEDDING_MODEL: "gemini-embedding-001"
+  EMBEDDING_DIMENSIONS: "768"
+  VECTOR_STORE_BACKEND: "qdrant"
+  QDRANT_URL: "http://qdrant-service.text-to-sql.svc.cluster.local:6333"
+  QDRANT_COLLECTION: "text_to_sql_rag"
+  DB_DIALECT: "postgres"
+  SQL_MAX_ROWS: "500"
+  SQL_QUERY_TIMEOUT_SECONDS: "15"
+  RAG_TOP_K_TABLES: "5"
+  RAG_TOP_K_EXAMPLES: "4"
+  RAG_MAX_CONTEXT_TOKENS: "3200"
+  LOG_LEVEL: "INFO"
+---
+# Populate via Azure Key Vault CSI Driver or External Secrets Operator in production
+apiVersion: v1
+kind: Secret
+metadata:
+  name: text-to-sql-secrets
+  namespace: text-to-sql
+type: Opaque
+stringData:
+  GEMINI_API_KEY: "REPLACE_WITH_GOOGLE_AI_STUDIO_OR_EXPRESS_KEY"
+  DATABASE_URL: "postgresql://readonly_analyst:REPLACE_PASSWORD@enterprise-pg.postgres.database.azure.com:5432/analytics?sslmode=require"
+  HUGGING_FACE_HUB_TOKEN: "REPLACE_WITH_HF_TOKEN"

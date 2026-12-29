@@ -1,0 +1,32 @@
+# Google Cloud GKE GPU + Vertex AI Enterprise Agent Platform Overlay
+# Allows Google clients to deploy the exact same stack on GKE with NVIDIA L4/A100 GPUs
+# or route directly to Vertex AI (AGENT_BACKEND=vertex) via Workload Identity.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: text-to-sql-config
+  namespace: text-to-sql
+data:
+  AGENT_BACKEND: "vertex"
+  VERTEX_PROJECT_ID: "REPLACE_WITH_GCP_PROJECT_ID"
+  VERTEX_LOCATION: "us-central1"
+  EMBEDDING_BACKEND: "gemini"
+  GEMINI_EMBEDDING_MODEL: "gemini-embedding-001"
+  VECTOR_STORE_BACKEND: "qdrant"
+  QDRANT_URL: "http://qdrant-service.text-to-sql.svc.cluster.local:6333"
+  DB_DIALECT: "postgres"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-sql-server
+  namespace: text-to-sql
+spec:
+  template:
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-accelerator: "nvidia-l4"
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Exists"
+          effect: "NoSchedule"
